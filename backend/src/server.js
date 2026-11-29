@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { MongoClient } from 'mongodb';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { setupDatabase } from './database/001-foundation.js';
 
 async function start() {
   const config = loadConfig();
@@ -18,8 +19,15 @@ async function start() {
     throw new Error(`MongoDB connection failed (${error.name}). Check MONGODB_URI and MongoDB availability.`);
   }
 
-  const app = createApp();
-  app.locals.db = client.db(config.databaseName);
+  const db = client.db(config.databaseName);
+  try {
+    await setupDatabase(db);
+  } catch (error) {
+    await client.close();
+    throw new Error('MongoDB setup failed (' + error.name + '). Check database permissions and indexes.');
+  }
+
+  const app = createApp(db, config);
   const server = app.listen(config.port, config.host);
 
   try {

@@ -1,20 +1,63 @@
 import { randomUUID } from 'node:crypto';
+import cookieParser from 'cookie-parser';
 import express from 'express';
+import { ApiError } from './auth/errors.js';
+import { accountRoutes } from './auth/routes.js';
 
-export function createApp() {
+export function createApp(db, config) {
   const app = express();
   app.disable('x-powered-by');
 
-  app.get('/api/v1/health', (_request, response) => {
-    response.set('Cache-Control', 'no-store').json({ data: { status: 'ok' } });
+  app.use('/api/v1', (request, response, next) => {
+    const origin = request.get('Origin');
+    response.vary('Origin').set('Cache-Control', 'no-store');
+    if (origin === config.frontendOrigin) {
+      response.set({
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Expose-Headers': 'Retry-After',
+      });
+      if (request.method === 'OPTIONS') {
+        return response.set({
+          'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE',
+          'Access-Control-Allow-Headers': 'Content-Type',
+        }).sendStatus(204);
+      }
+    } else if (!['GET', 'HEAD'].includes(request.method)) {
+      throw new ApiError(403, 'FORBIDDEN', 'Request origin is not allowed.');
+    }
+    next();
   });
 
-  app.use((_request, response) => {
-    response.status(404).json({
+  app.get('/api/v1/health', (_request, response) => {
+    response.json({ data: { status: 'ok' } });
+  });
+
+  app.use('/api/v1', express.json({ limit: '16kb' }), cookieParser(), accountRoutes(db, config));
+  app.use(() => {
+    throw new ApiError(404, 'NOT_FOUND', 'Route not found.');
+  });
+
+  app.use((error, _request, response, next) => {
+    if (response.headersSent) return next(error);
+    const requestId = randomUUID();
+    if (error.type === 'entity.parse.failed') {
+      error = new ApiError(400, 'VALIDATION_ERROR', 'Send a valid JSON body.');
+    }
+    if (error.type === 'entity.too.large') {
+      error = new ApiError(413, 'BODY_TOO_LARGE', 'The request body is too large.');
+    }
+    if (!(error instanceof ApiError)) {
+      console.error('Request failed', requestId, error.name);
+      error = new ApiError(500, 'INTERNAL_ERROR', 'Something went wrong. Try again.');
+    }
+    if (error.retryAfter) response.set('Retry-After', String(error.retryAfter));
+    response.status(error.status).json({
       error: {
-        code: 'NOT_FOUND',
-        message: 'Route not found.',
-        requestId: randomUUID(),
+        code: error.code,
+        message: error.message,
+        fields: error.fields,
+        requestId,
       },
     });
   });

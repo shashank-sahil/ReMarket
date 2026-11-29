@@ -22,6 +22,8 @@ Proposed contract between the standalone React frontend and the Express API runn
 | `POST /auth/phone/challenges/{challengeId}/verify` | Public | Send `{ "code": "123456" }`. `200` with `Me` and a session cookie. |
 | `POST /auth/logout` | Session if present | Clears the cookie and revokes the current session if present. `204`. |
 
+For local development, the API can opt in to a fixed phone code of `0000` with loopback-only configuration. Until a real SMS provider is connected, deployed phone challenge routes return `503 PROVIDER_UNAVAILABLE`.
+
 Both sign-in paths create a new account on first verified sign-in and reuse the matching identity on subsequent sign-ins. Sessions are renewed by the API while valid. An expired session returns `401 AUTH_REQUIRED` and the frontend can reopen sign-in. Keep OTPs as strings so leading zeros survive.
 
 After successful Google sign-in, call `GET /me`. Route users to `/kgpians` or `/nonkgpians` based on the returned `accountType`. Only verified addresses at `iitkgp.ac.in` or its subdomains qualify as KGPian. Phone-only signup starts as non-KGPian. To upgrade a phone-first account, link Google while signed in.
@@ -191,7 +193,7 @@ Accept JPEG, PNG, and WebP up to 5 MiB (5,242,880 bytes). Use the returned URL f
 | `404` | `NOT_FOUND`. Resource does not exist or the challenge is unavailable to the caller. |
 | `409` | `HANDLE_TAKEN`, `STORE_LIMIT_REACHED`, `IDENTITY_IN_USE`, `CHALLENGE_USED`, `UPLOAD_IN_USE`. Refresh the relevant data or ask the user to change the conflicting field. |
 | `410` | `CHALLENGE_EXPIRED`, `UPLOAD_EXPIRED`. Request new codes or upload the file again. |
-| `413`, `415` | `FILE_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`. Prompt for a supported image within the size limit. |
+| `413`, `415` | `FILE_TOO_LARGE`, `BODY_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`. Prompt for a supported image within the size limit. |
 | `429` | `RATE_LIMITED`, `ATTEMPTS_EXHAUSTED`. Respect the `Retry-After` header in seconds. For exhausted attempts, request a fresh challenge after the wait. |
 | `500`, `503` | `INTERNAL_ERROR`, `PROVIDER_UNAVAILABLE`. Show a recoverable error. For uncertain writes, reload server state before retrying. |
 

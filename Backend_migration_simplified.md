@@ -25,7 +25,7 @@ The primary engineering priorities are:
 - Start with one deployable Express service.
 - Launch with an empty MongoDB database and object storage bucket.
 - All accounts are created through the new authentication system.
-- Use Google for Google sign-in, for email and sms delivery keep dummmy code 0000 for now , we will find an appropriate carrier soon.
+- Use Google for sign-in. Use fixed code `0000` for isolated local verification while delivery providers are being selected.
 
 ### Architectural decisions
 
@@ -93,17 +93,17 @@ We will implement one milestone at a time.
 - [x] Keep database connection strings and provider secrets exclusively on the server.
 - [x] Configure one reusable MongoDB connection pool per API process.
 - [x] Connect Express to an empty MongoDB database.
-- [ ] Establish versioned database setup for collections, validation, and indexes.
-- [ ] Add collections incrementally as their respective features are implemented.
-- [ ] Define initial data models for:
+- [x] Establish versioned database setup for collections, validation, and indexes.
+- [x] Add collections incrementally as their respective features are implemented.
+- [x] Define initial data models for:
   - Users
   - Sign-in identities
   - Profiles
   - Entitlements
   - Stores
   - Listings
-- [ ] Add unique indexes for sign-in identities and store handles.
-- [ ] Use document IDs to link stores to owners and listings to stores.
+- [x] Add unique indexes for sign-in identities and store handles.
+- [x] Use document IDs to link stores to owners and listings to stores.
 - [ ] Validate references and ownership in the API.
 - [ ] Configure MongoDB as a replica set in local, staging, and production environments to support transactions.
 - [ ] Implement store deletion and associated listing deletion within a MongoDB transaction when the store-management feature is introduced.
@@ -115,7 +115,7 @@ We will implement one milestone at a time.
 - `API_V1.md`
 - `legacy/supabase/migrations/202610290001_marketplace.sql`
 
-The local foundation uses [Docker Compose and an empty database](backend/README.md). Staging and production use separately configured replica sets. Versioned collection setup, indexes, ownership checks, and React routes will land with the features that use them.
+The local foundation uses [Docker Compose and an empty database](backend/README.md). Staging and production use separately configured replica sets. Startup applies versioned account validation and indexes. A standalone React sign-in and account shell is available. Marketplace dashboard screens, ownership checks, and store deletion transactions will land with their features.
 
 ### Milestone acceptance criteria
 
@@ -134,29 +134,33 @@ The local foundation uses [Docker Compose and an empty database](backend/README.
 
 ### Tasks
 
-- [ ] Select an established authentication library supporting the required authentication and session workflows.
+- [x] Select an established authentication library supporting the required authentication and session workflows.
 - [ ] Implement Google sign-in.
 - [ ] Implement SMS OTP sign-in.
-- [ ] Implement session expiry and renewal.
-- [ ] Implement sign-out.
-- [ ] Store sessions and verification challenges in MongoDB.
-- [ ] Create accounts automatically on the first successful verified sign-in.
+- [x] Implement session expiry and renewal.
+- [x] Implement sign-out.
+- [x] Store sessions and verification challenges in MongoDB.
+- [x] Create accounts automatically on the first successful verified sign-in.
 - [ ] Ensure subsequent sign-ins using the same Google or phone identity open the same account.
-- [ ] Connect the frontend sign-in and OAuth callback flows to the backend.
-- [ ] Implement `GET /me`.
-- [ ] Use the authenticated account to select the correct frontend dashboard.
+- [x] Connect the frontend sign-in and OAuth callback flows to the backend.
+- [x] Implement `GET /me`.
+- [x] Use the authenticated account to select the correct frontend dashboard.
 - [ ] Implement SMS sign-in after the Google sign-in flow is working.
 - [ ] Implement identity linking between Google and phone accounts.
 - [ ] Require authentication to browse the marketplace.
 - [ ] Enforce ownership on private records and seller operations.
 - [ ] Ensure entitlements can only be changed through trusted backend operations.
 
+### Current verification status
+
+The Google OAuth routes use Google's auth library. Redirect and callback state handling can be tested locally. Completing live Google sign-in and linking requires this project's OAuth credentials. Phone sign-in and phone changes use the local-only fixed code; deployed SMS delivery is pending provider selection. See [local testing instructions](backend/README.md#sign-in-and-account-settings).
+
 ### Profile and verification support
 
-- [ ] Support address updates.
-- [ ] Support verified phone-number changes.
-- [ ] Display account information under **Me → Personal info**.
-- [ ] Return the profile, account type, and store limit through `GET /me`.
+- [x] Support address updates.
+- [x] Support verified phone-number changes.
+- [x] Display account information under **Me → Personal info**.
+- [x] Return the profile, account type, and store limit through `GET /me`.
 
 **Reference files:**
 - `legacy/components/auth-dialog.tsx`

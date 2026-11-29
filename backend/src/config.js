@@ -19,11 +19,48 @@ export function loadConfig(env = process.env) {
     throw new Error('PORT must be an integer from 1 to 65535.');
   }
 
+  const host = env.HOST ?? (environment === 'local' ? '127.0.0.1' : '0.0.0.0');
+  const frontendOrigin = readOrigin(env.FRONTEND_ORIGIN, 'FRONTEND_ORIGIN', environment, 'http://localhost:5173');
+  const localOtp = env.AUTH_LOCAL_OTP === 'true';
+  const loopback = ['localhost', '127.0.0.1', '[::1]', '::1'];
+  if (localOtp && (environment !== 'local' || !loopback.includes(host)
+      || !loopback.includes(new URL(frontendOrigin).hostname)
+      || !/^mongodb:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?]|$)/.test(mongoUri))) {
+    throw new Error('AUTH_LOCAL_OTP requires local mode and loopback-only API, frontend, and database hosts.');
+  }
+
+  const googleClientId = env.GOOGLE_CLIENT_ID?.trim();
+  const googleClientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  let google = null;
+  if (googleClientId || googleClientSecret) {
+    if (!googleClientId || !googleClientSecret) {
+      throw new Error('Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.');
+    }
+    const origin = readOrigin(env.API_ORIGIN, 'API_ORIGIN', environment, 'http://localhost:' + port);
+    google = { clientId: googleClientId, clientSecret: googleClientSecret, callbackUrl: origin + '/api/v1/auth/google/callback' };
+  }
+
   return {
     environment,
     mongoUri,
     databaseName,
     port,
-    host: env.HOST ?? (environment === 'local' ? '127.0.0.1' : '0.0.0.0'),
+    host,
+    frontendOrigin,
+    localOtp,
+    google,
   };
+}
+
+function readOrigin(value, name, environment, localDefault) {
+  const raw = value || (environment === 'local' ? localDefault : '');
+  try {
+    const url = new URL(raw);
+    if (url.origin === raw && (url.protocol === 'https:' || (environment === 'local' && url.protocol === 'http:'))) {
+      return url.origin;
+    }
+  } catch {
+    // Report the variable name without printing its value.
+  }
+  throw new Error(name + ' must be an origin without a path or trailing slash. Use HTTPS outside local development.');
 }

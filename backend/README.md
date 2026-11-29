@@ -31,10 +31,35 @@ Run `npm ci --omit=dev` and `npm start`. Inject environment variables through th
 | `HOST` | Defaults to `0.0.0.0` for deployed environments |
 | `PORT` | HTTP port, defaults to `3001` |
 | `MONGODB_URI` | Private connection string for that environment's authenticated replica set |
-| `MONGODB_DATABASE` | Database name, for example `remarket_staging` or `remarket_production` |
+| MONGODB_DATABASE | Dedicated database for this environment |
+| FRONTEND_ORIGIN | Exact HTTPS frontend origin |
+| API_ORIGIN | Exact HTTPS API origin, required when Google is configured |
+| GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Server-only OAuth credentials |
 
-## Database setup
+## Sign-in and account settings
 
-The foundation starts with an empty database. The Compose file is the versioned local replica-set setup. MongoDB materializes the application database when the first feature writes data or creates a collection. Add versioned collection validation and indexes with each feature. Sign-in identities and store handles will get unique indexes when their collections are introduced.
+Start the React shell from the repository root in another terminal.
 
-The initial model uses users as the account root. Sign-in identities, profiles, and entitlements reference a user ID. Stores reference their owner ID, and listings reference their store ID. The API will validate references and enforce ownership when those write endpoints are added.
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`. The shell calls `http://localhost:3001/api/v1` by default. Configure `VITE_API_ORIGIN` if the API runs elsewhere. Configure static hosting to serve `index.html` for browser routes, including `/auth/callback`.
+
+- To test Google sign-in, create a Google OAuth web client. Register `http://localhost:3001/api/v1/auth/google/callback` as an authorized redirect URL and put the client ID and secret in the backend's `.env`. Restart Express before trying the button.
+- For local phone sign-in and phone changes, use an E.164 test number and code `0000`. The local template opts in. The API requires loopback hosts and local mode for this option. SMS endpoints return `503 PROVIDER_UNAVAILABLE` when the local option is disabled. A deployed SMS provider can be connected without changing these routes.
+- The account screen supports address editing, phone verification, linking Google to a phone-first account, and sign-out. Sessions expire after seven days of inactivity with a 30-day absolute limit.
+
+## Database setup and tests
+
+Startup applies the idempotent, versioned setup in [001-foundation.js](src/database/001-foundation.js). It creates the account validator, unique identity and store handle indexes, owner and store lookup indexes, and expiration indexes for temporary authentication records. The API uses one user document for sign-in identities, private profile fields, and the store allowance. Stores reference `ownerId` and listings reference `storeId`. Store and listing writes will enforce ownership when those endpoints are introduced.
+
+Run the backend tests from this directory with the local replica set running. The integration suite creates and removes its own temporary database.
+
+```sh
+TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true' npm test
+```
+
+The integration tests cover local OTP, identity conflicts, profile updates, session renewal and logout, and Google redirect and invalid-state handling. A successful Google callback needs a configured OAuth client and a real account.
