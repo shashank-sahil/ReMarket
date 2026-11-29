@@ -1,13 +1,25 @@
+/**
+ * Express application factory. It defines middleware order, the health check,
+ * and the shared JSON response format for errors across API v1.
+ */
 import { randomUUID } from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { ApiError } from './auth/errors.js';
 import { accountRoutes } from './auth/routes.js';
 
+/**
+ * Assemble the HTTP application using the existing database and validated config.
+ * The caller owns the listening socket and database connection lifecycle.
+ */
 export function createApp(db, config) {
   const app = express();
   app.disable('x-powered-by');
 
+  /**
+   * Allow credentialed browser requests from the configured frontend origin.
+   * Answer its preflight requests and reject writes from other origins.
+   */
   app.use('/api/v1', (request, response, next) => {
     const origin = request.get('Origin');
     response.vary('Origin').set('Cache-Control', 'no-store');
@@ -29,15 +41,25 @@ export function createApp(db, config) {
     next();
   });
 
+  /**
+   * Report that Express can serve requests. MongoDB connectivity is checked at startup.
+   */
   app.get('/api/v1/health', (_request, response) => {
     response.json({ data: { status: 'ok' } });
   });
 
   app.use('/api/v1', express.json({ limit: '16kb' }), cookieParser(), accountRoutes(db, config));
+  /**
+   * Send unmatched routes through the same error formatter as feature routes.
+   */
   app.use(() => {
     throw new ApiError(404, 'NOT_FOUND', 'Route not found.');
   });
 
+  /**
+   * Translate known errors into API status codes and JSON. Log a request ID for
+   * unexpected failures while returning a generic message to the client.
+   */
   app.use((error, _request, response, next) => {
     if (response.headersSent) return next(error);
     const requestId = randomUUID();

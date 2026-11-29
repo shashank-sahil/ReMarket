@@ -1,3 +1,7 @@
+/**
+ * Phone verification challenges for sign-in and account phone changes. The
+ * current delivery mode uses a fixed code restricted to loopback development.
+ */
 import { randomUUID } from 'node:crypto';
 import { ApiError, invalid } from './errors.js';
 
@@ -5,15 +9,26 @@ const MAX_ATTEMPTS = 5;
 const COOLDOWN = 60_000;
 const LIFETIME = 600_000;
 
+/**
+ * Create challenge handlers using the shared MongoDB collection and local OTP settings.
+ */
 export function phoneChallenges(db, config) {
   const collection = db.collection('phoneChallenges');
 
+  /**
+   * Return a provider-unavailable error when local OTP mode is disabled.
+   */
   function requireDelivery() {
     if (!config.localOtp) {
       throw new ApiError(503, 'PROVIDER_UNAVAILABLE', 'SMS verification is unavailable.');
     }
   }
 
+  /**
+   * Validate the phone number and create or replace its challenge after the cooldown.
+   * The phone and purpose form a unique record key so concurrent requests cannot
+   * create multiple active challenges for the same operation.
+   */
   async function start(phone, purpose, accountId = null) {
     if (typeof phone !== 'string' || !/^\+[1-9]\d{7,14}$/.test(phone)) {
       throw invalid('phone', 'Use an international phone number such as +919876543210.');
@@ -42,6 +57,11 @@ export function phoneChallenges(db, config) {
     return { id, expiresAt, resendAvailableAt };
   }
 
+  /**
+   * Check the challenge scope, expiry, and attempt limit in the atomic MongoDB update.
+   * A wrong code increments the counter. A correct code consumes the challenge
+   * so concurrent requests cannot redeem it twice.
+   */
   async function verify(id, code, purpose, accountId = null) {
     if (typeof code !== 'string' || !/^\d{4,6}$/.test(code)) {
       throw invalid('code', 'Enter the verification code.');

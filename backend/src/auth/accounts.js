@@ -1,8 +1,16 @@
+/**
+ * Account persistence and response mapping. A MongoDB user document holds verified
+ * sign-in identities, private profile fields, and the store allowance.
+ */
 import { randomUUID } from 'node:crypto';
 import { ApiError } from './errors.js';
 
 const KGP_DOMAIN = /@(?:[a-z0-9-]+\.)*iitkgp\.ac\.in$/i;
 
+/**
+ * Build the private Me response for the signed-in user. Derive KGPian status
+ * from the verified email and calculate store eligibility from the current count.
+ */
 export async function accountView(db, user) {
   const storeLimit = user.storeLimit ?? 1;
   const storeCount = await db.collection('stores').countDocuments({ ownerId: user._id });
@@ -27,6 +35,11 @@ export async function accountView(db, user) {
   };
 }
 
+/**
+ * Resolve a verified provider identity to an account. Sign-in reuses or creates
+ * an account, while linking updates the specified account. Unique indexes prevent
+ * the same Google identity or phone number from belonging to multiple accounts.
+ */
 export async function resolveIdentity(db, field, value, profile = {}, accountId) {
   const users = db.collection('users');
   if (accountId) {

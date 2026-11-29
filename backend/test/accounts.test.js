@@ -1,3 +1,7 @@
+/**
+ * Tests for authentication configuration and API v1 account flows. The optional
+ * MongoDB suite uses a temporary database and runs when TEST_MONGODB_URI is set.
+ */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -8,6 +12,9 @@ import { loadConfig } from '../src/config.js';
 import { setupDatabase } from '../src/database/001-foundation.js';
 import { resolveIdentity } from '../src/auth/accounts.js';
 
+/**
+ * Check that the fixed-code mode cannot be enabled with deployed or remote settings.
+ */
 test('reject local OTP for deployed or non-loopback settings', () => {
   const env = {
     MONGODB_URI: 'mongodb://127.0.0.1:27017',
@@ -21,6 +28,10 @@ test('reject local OTP for deployed or non-loopback settings', () => {
   }), /AUTH_LOCAL_OTP/);
 });
 
+/**
+ * Exercise the Express API against MongoDB, including repeat verification, account
+ * linking conflicts, profile updates, and session expiry and revocation.
+ */
 test('account flows against MongoDB', { skip: !process.env.TEST_MONGODB_URI }, async (t) => {
   const config = loadConfig({
     MONGODB_URI: process.env.TEST_MONGODB_URI,
@@ -32,6 +43,9 @@ test('account flows against MongoDB', { skip: !process.env.TEST_MONGODB_URI }, a
   const client = new MongoClient(config.mongoUri, { serverSelectionTimeoutMS: 5000 });
   await client.connect();
   const db = client.db(config.databaseName);
+  /**
+   * Remove the unique test database and close its client after the suite.
+   */
   t.after(async () => {
     try {
       await db.dropDatabase();
@@ -48,6 +62,10 @@ test('account flows against MongoDB', { skip: !process.env.TEST_MONGODB_URI }, a
   const base = 'http://127.0.0.1:' + server.address().port + '/api/v1';
   const origin = config.frontendOrigin;
 
+  /**
+   * Send an HTTP request with the selected origin and optional session cookie.
+   * Return the parsed API body and cookie for assertions and subsequent requests.
+   */
   async function request(path, { method = 'GET', body, cookie, caller = origin } = {}) {
     const headers = { Origin: caller };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -60,10 +78,16 @@ test('account flows against MongoDB', { skip: !process.env.TEST_MONGODB_URI }, a
     return { response, ...payload, cookie: response.headers.get('set-cookie')?.split(';')[0] };
   }
 
+  /**
+   * Request a challenge on either the public sign-in or private phone-change route.
+   */
   function challenge(phone, path = '/auth/phone/challenges', cookie) {
     return request(path, { method: 'POST', body: { phone }, cookie });
   }
 
+  /**
+   * Submit a code for the selected challenge and return the HTTP result.
+   */
   function verify(id, code = '0000', path = '/auth/phone/challenges', cookie) {
     return request(path + '/' + id + '/verify', { method: 'POST', body: { code }, cookie });
   }

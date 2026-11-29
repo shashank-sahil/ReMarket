@@ -1,3 +1,7 @@
+/**
+ * Google OAuth handlers for sign-in and account linking. Google supplies the
+ * verified identity, and ReMarket manages the resulting account and browser session.
+ */
 import { OAuth2Client } from 'google-auth-library';
 import { ApiError } from './errors.js';
 import { resolveIdentity } from './accounts.js';
@@ -6,6 +10,9 @@ import { cookieOptions, digest, token } from './sessions.js';
 const COOKIE = 'remarket_google';
 const LIFETIME = 10 * 60_000;
 
+/**
+ * Configure the Google client and return the handlers that start and complete OAuth.
+ */
 export function googleAuth(db, config, session) {
   const collection = db.collection('googleRequests');
   const client = config.google && new OAuth2Client(
@@ -14,6 +21,10 @@ export function googleAuth(db, config, session) {
   const options = cookieOptions(config);
   const frontendCallback = new URL('/auth/callback', config.frontendOrigin);
 
+  /**
+   * Create a short-lived OAuth attempt with state, a browser token, and a PKCE verifier.
+   * For account linking, also record the session and account that initiated the flow.
+   */
   async function start(request, response) {
     if (!client) throw new ApiError(503, 'PROVIDER_UNAVAILABLE', 'Google sign-in is unavailable.');
     const state = token();
@@ -37,6 +48,11 @@ export function googleAuth(db, config, session) {
     }));
   }
 
+  /**
+   * Consume the matching OAuth attempt, verify the linking session when applicable,
+   * and exchange the authorization code using PKCE. Verify the Google ID token
+   * before updating an account and redirecting back to the frontend.
+   */
   async function callback(request, response) {
     const destination = new URL(frontendCallback);
     const { state, code } = request.query;

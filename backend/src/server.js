@@ -1,9 +1,17 @@
+/**
+ * Process entry point for Express. This file owns startup, the shared MongoDB
+ * connection pool, and shutdown when the process receives a termination signal.
+ */
 import { once } from 'node:events';
 import { MongoClient } from 'mongodb';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { setupDatabase } from './database/001-foundation.js';
 
+/**
+ * Validate configuration, verify MongoDB is reachable, and apply database setup
+ * before accepting HTTP requests. Close the database client if startup fails.
+ */
 async function start() {
   const config = loadConfig();
   let client;
@@ -40,9 +48,16 @@ async function start() {
   console.info(`ReMarket API listening at http://${config.host}:${config.port} (${config.environment}).`);
 
   let stopping = false;
+  /**
+   * Stop accepting HTTP requests and let active requests finish before closing
+   * the shared MongoDB client. Ignore repeated shutdown signals while draining.
+   */
   function stop() {
     if (stopping) return;
     stopping = true;
+    /**
+     * Release the database connection pool after Express has stopped serving requests.
+     */
     server.close(async () => {
       try {
         await client.close();
@@ -57,6 +72,9 @@ async function start() {
   process.once('SIGTERM', stop);
 }
 
+/**
+ * Report a startup failure and leave a nonzero exit status for the process runner.
+ */
 start().catch((error) => {
   console.error(`Startup failed: ${error.message}`);
   process.exitCode = 1;

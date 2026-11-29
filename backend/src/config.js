@@ -1,3 +1,11 @@
+/**
+ * Server configuration and environment validation. This module reads database,
+ * HTTP, and authentication settings before the service opens a listening socket.
+ */
+/**
+ * Validate environment settings and return the configuration used by the server.
+ * Fixed OTP mode requires local operation and loopback API, frontend, and database hosts.
+ */
 export function loadConfig(env = process.env) {
   const environment = env.APP_ENV ?? 'local';
   if (!['local', 'staging', 'production'].includes(environment)) {
@@ -52,6 +60,10 @@ export function loadConfig(env = process.env) {
   };
 }
 
+/**
+ * Accept a bare origin suitable for exact CORS matching and callback URLs.
+ * Allow HTTP and default values only in local mode.
+ */
 function readOrigin(value, name, environment, localDefault) {
   const raw = value || (environment === 'local' ? localDefault : '');
   try {

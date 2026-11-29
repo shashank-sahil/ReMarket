@@ -1,3 +1,12 @@
+/**
+ * Versioned MongoDB foundation applied during startup. It defines account
+ * validation and indexes for identity lookup, expiration, and marketplace relationships.
+ */
+/**
+ * Create the validated users collection on a fresh database and ensure required
+ * indexes exist. MongoDB enforces identity and handle uniqueness and periodically
+ * cleans up temporary authentication records through TTL indexes.
+ */
 export async function setupDatabase(db) {
   try {
     await db.createCollection('users', {

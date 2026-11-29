@@ -1,10 +1,23 @@
+/**
+ * Browser session management. The browser receives an opaque HttpOnly cookie,
+ * while MongoDB stores its digest, the account reference, and expiry dates.
+ */
 import { createHash, randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
 
 const DAY = 86400000;
 const COOKIE = 'remarket_session';
+/**
+ * Generate a cryptographically random token suitable for use in cookies or URLs.
+ */
 export const token = () => randomBytes(32).toString('base64url');
+/**
+ * Create a deterministic lookup key from an opaque token.
+ */
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
+/**
+ * Apply shared cookie settings for sessions and OAuth, including HTTPS in deployed environments.
+ */
 export const cookieOptions = (config) => ({
   httpOnly: true,
   secure: config.environment !== 'local',
@@ -12,15 +25,25 @@ export const cookieOptions = (config) => ({
   path: '/',
 });
 
+/**
+ * Create the session handlers for this database and environment.
+ */
 export function sessions(db, config) {
   const collection = db.collection('sessions');
   const options = cookieOptions(config);
 
+  /**
+   * Delete the session identified by the incoming cookie, if one is present.
+   */
   async function revoke(request) {
     const raw = request.cookies[COOKIE];
     if (typeof raw === 'string') await collection.deleteOne({ _id: digest(raw) });
   }
 
+  /**
+   * Replace the current browser session after sign-in and set a fresh cookie.
+   * The database records both the inactivity deadline and the absolute lifetime.
+   */
   async function issue(request, response, userId) {
     await revoke(request);
     const raw = token();
@@ -33,6 +56,11 @@ export function sessions(db, config) {
     response.cookie(COOKIE, raw, { ...options, maxAge: 7 * DAY });
   }
 
+  /**
+   * Load an unexpired session and its user, then expose them to downstream routes.
+   * Renew active sessions once they cross the renewal threshold, capped at 30 days
+   * from issuance. Check expiry in the query because TTL cleanup is asynchronous.
+   */
   async function requireSession(request, response, next) {
     const raw = request.cookies[COOKIE];
     const now = Date.now();
@@ -55,6 +83,9 @@ export function sessions(db, config) {
     next();
   }
 
+  /**
+   * Revoke the current session and clear its browser cookie.
+   */
   async function logout(request, response) {
     await revoke(request);
     response.clearCookie(COOKIE, options).sendStatus(204);
