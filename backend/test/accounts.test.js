@@ -10,6 +10,8 @@ import { MongoClient } from 'mongodb';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { setupDatabase } from '../src/database/001-foundation.js';
+import { setupStores } from '../src/database/002-stores.js';
+import { setupListings } from '../src/database/003-listings.js';
 import { resolveIdentity } from '../src/auth/accounts.js';
 
 /**
@@ -55,6 +57,9 @@ test('account flows against MongoDB', { skip: !process.env.TEST_MONGODB_URI }, a
   });
   await setupDatabase(db);
   await setupDatabase(db);
+  await setupStores(db);
+  await setupStores(db);
+  await setupListings(db);
 
   const server = createApp(db, config).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -150,6 +155,94 @@ test('account flows against MongoDB', { skip: !process.env.TEST_MONGODB_URI }, a
   assert.equal((await verify(conflict.data.id, '0000', changePath, cookie)).error.code, 'IDENTITY_IN_USE');
   const change = await challenge('+919876543213', changePath, cookie);
   assert.equal((await verify(change.data.id, '0000', changePath, cookie)).data.phone, '+919876543213');
+
+
+  // Exercise the store API with a verified KGPian, a non-KGPian, and a signed-out caller.
+  const actionPath = '/store-actions/challenges';
+  const store = { name: 'Campus Books', handle: 'campus-books', category: 'Books & notes', hall: 'Hall E' };
+  const goodCodes = { emailCode: '0000', smsCode: '0000' };
+  /** Start a store action with the chosen session. */
+  const startStore = (body, sessionCookie = cookie) =>
+    request(actionPath, { method: 'POST', body, cookie: sessionCookie });
+  /** Submit both codes for the stored intent. */
+  const verifyStore = (id, body = goodCodes, sessionCookie = cookie) =>
+    request(actionPath + '/' + id + '/verify', { method: 'POST', body, cookie: sessionCookie });
+  assert.equal((await request('/stores')).error.code, 'AUTH_REQUIRED');
+  assert.equal((await startStore({ action: 'create', store }, other.cookie)).error.code, 'KGPIAN_REQUIRED');
+
+  const pending = await startStore({ action: 'create', store });
+  assert.equal(pending.response.status, 201);
+  assert.equal((await startStore({ action: 'create', store })).error.code, 'RATE_LIMITED');
+  assert.equal((await verifyStore(pending.data.id, goodCodes, other.cookie)).error.code, 'NOT_FOUND');
+  assert.equal((await verifyStore(pending.data.id, { ...goodCodes, smsCode: '1234' })).error.code, 'INVALID_CODE');
+  const created = await Promise.all([verifyStore(pending.data.id), verifyStore(pending.data.id)]);
+  const saved = created.find((result) => result.response.status === 201)?.data;
+  assert.ok(saved);
+  assert.equal(saved.name, store.name);
+  assert.equal(created.find((result) => result.response.status === 409)?.error.code, 'CHALLENGE_USED');
+  assert.equal((await startStore({ action: 'create', store })).error.code, 'STORE_LIMIT_REACHED');
+
+  const storePath = '/stores/' + saved.id;
+  assert.equal((await request('/stores/by-handle/campus-books', { cookie: other.cookie })).data.isOwner, false);
+  assert.equal((await request('/stores?q=BOOKS', { cookie })).data[0].id, saved.id);
+  assert.equal((await request('/stores?q=%2E%2A', { cookie })).data.length, 0);
+  assert.equal((await request('/me/stores', { cookie })).data.length, 1);
+  assert.equal((await request(storePath, { method: 'PATCH', body: { name: 'Other' }, cookie: other.cookie })).error.code, 'FORBIDDEN');
+  const edited = await request(storePath, { method: 'PATCH', body: { name: 'Books and Notes' }, cookie });
+  assert.equal(edited.data.name, 'Books and Notes');
+  await resolveIdentity(db, 'googleSubject', 'other-google-subject', {
+    email: 'other@example.test', emailVerified: true,
+  }, other.data.id);
+  assert.equal((await startStore({ action: 'delete', storeId: saved.id }, other.cookie)).error.code, 'FORBIDDEN');
+
+  const listingBody = { name: 'Calculus textbook', pricePaise: 10000, condition: 'Good' };
+  const listingsPath = storePath + '/listings';
+  assert.equal((await request('/listings')).error.code, 'AUTH_REQUIRED');
+  assert.equal((await request(listingsPath, { method: 'POST', body: listingBody, cookie: other.cookie })).error.code, 'FORBIDDEN');
+  const listing = await request(listingsPath, { method: 'POST', body: listingBody, cookie });
+  assert.equal(listing.response.status, 201);
+  const listingPath = '/listings/' + listing.data.id;
+  assert.equal((await request('/listings?q=books&minPricePaise=10000', { cookie: other.cookie })).data[0].id, listing.data.id);
+  assert.equal((await request(listingPath, { cookie: other.cookie })).data.store.id, saved.id);
+  assert.equal((await request(listingPath, { method: 'PATCH', body: { pricePaise: 0 }, cookie: other.cookie })).error.code, 'FORBIDDEN');
+  assert.equal((await request(listingPath, { method: 'DELETE', cookie: other.cookie })).error.code, 'FORBIDDEN');
+  assert.equal((await request(listingPath, { method: 'PATCH', body: { pricePaise: 0 }, cookie })).data.pricePaise, 0);
+  const spare = await request(listingsPath, { method: 'POST', body: { ...listingBody, name: 'Notebook' }, cookie });
+  const firstPage = await request('/listings?sort=price_asc&limit=1', { cookie });
+  assert.equal(firstPage.data[0].id, listing.data.id);
+  const secondPage = await request('/listings?sort=price_asc&limit=1&cursor=' + firstPage.page.nextCursor, { cookie });
+  assert.equal(secondPage.data[0].id, spare.data.id);
+  assert.equal(secondPage.page.nextCursor, null);
+  assert.equal((await request('/listings/' + spare.data.id, { method: 'DELETE', cookie })).response.status, 204);
+  assert.equal((await request(listingsPath, { cookie })).data.length, 1);
+  assert.equal((await request(storePath, { cookie })).data.listingCount, 1);
+  await db.collection('storeChallenges').updateOne({ _id: success.data.id }, { $set: { resendAvailableAt: new Date(0) } });
+  const removal = await startStore({ action: 'delete', storeId: saved.id });
+  const [removed, concurrentListing] = await Promise.all([
+    verifyStore(removal.data.id),
+    request(listingsPath, { method: 'POST', body: listingBody, cookie }),
+  ]);
+  assert.equal(removed.response.status, 204);
+  assert.ok([201, 404].includes(concurrentListing.response.status));
+  assert.equal((await request(storePath, { cookie })).response.status, 404);
+  assert.equal(await db.collection('listings').countDocuments({ storeId: saved.id }), 0);
+
+  const challenges = db.collection('storeChallenges');
+  await challenges.updateOne({ _id: success.data.id }, { $set: { resendAvailableAt: new Date(0) } });
+  const stale = await startStore({ action: 'create', store });
+  await challenges.updateOne({ _id: success.data.id }, { $set: { expiresAt: new Date(0), resendAvailableAt: new Date(0) } });
+  assert.equal((await verifyStore(stale.data.id)).error.code, 'CHALLENGE_EXPIRED');
+  const exhausted = await startStore({ action: 'create', store });
+  await challenges.updateOne({ _id: success.data.id }, { $set: { attempts: 4, resendAvailableAt: new Date(0) } });
+  assert.equal((await verifyStore(exhausted.data.id, { ...goodCodes, emailCode: '1111' })).error.code, 'ATTEMPTS_EXHAUSTED');
+  assert.equal((await verifyStore(exhausted.data.id)).error.code, 'ATTEMPTS_EXHAUSTED');
+
+  const staleQuota = await startStore({ action: 'create', store });
+  await db.collection('stores').insertOne({
+    _id: 'quota-fixture', ownerId: success.data.id, handle: 'elsewhere', createdAt: new Date(),
+  });
+  assert.equal((await verifyStore(staleQuota.data.id)).error.code, 'STORE_LIMIT_REACHED');
+  assert.equal((await challenges.findOne({ _id: success.data.id })).consumed, false);
 
   await db.collection('sessions').updateMany({ userId: success.data.id }, {
     $set: { expiresAt: new Date(Date.now() + 90000) },

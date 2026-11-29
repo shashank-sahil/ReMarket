@@ -127,6 +127,8 @@ type StoreChallenge = OtpChallenge & {
 };
 ```
 
+In isolated local development, the store challenge endpoints use code 0000 for both channels. Deployed verification returns 503 PROVIDER_UNAVAILABLE until real delivery providers are connected. Store and listing changes currently support image-free workflows while uploads are pending.
+
 Submit a `StoreIntent` as the challenge request body. Creating a store requires a KGPian account and available capacity. Creating or deleting requires a verified email and phone. Deletion also requires ownership and deletes the store's listings. Use `listingCount` in the confirmation dialog before requesting codes.
 
 Challenges expire after 10 minutes and are single-use. Verification executes the stored intent, including its original store data. If the form changes or the user requests new codes, start a new challenge after the cooldown and use the new ID. The API rechecks ownership, quota, and handle uniqueness when committing. After success, reload `GET /me` and the relevant store and listing views. If verification times out after submission, reload server state to see whether the operation already completed.

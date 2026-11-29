@@ -7,6 +7,8 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import { ApiError } from './auth/errors.js';
 import { accountRoutes } from './auth/routes.js';
+import { listingRoutes } from './listings/routes.js';
+import { storeRoutes } from './stores/routes.js';
 
 /**
  * Assemble the HTTP application using the existing database and validated config.
@@ -48,7 +50,7 @@ export function createApp(db, config) {
     response.json({ data: { status: 'ok' } });
   });
 
-  app.use('/api/v1', express.json({ limit: '16kb' }), cookieParser(), accountRoutes(db, config));
+  app.use('/api/v1', express.json({ limit: '16kb' }), cookieParser(), listingRoutes(db, config), storeRoutes(db, config), accountRoutes(db, config));
   /**
    * Send unmatched routes through the same error formatter as feature routes.
    */

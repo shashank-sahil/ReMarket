@@ -7,6 +7,8 @@ import { MongoClient } from 'mongodb';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { setupDatabase } from './database/001-foundation.js';
+import { setupStores } from './database/002-stores.js';
+import { setupListings } from './database/003-listings.js';
 
 /**
  * Validate configuration, verify MongoDB is reachable, and apply database setup
@@ -30,6 +32,8 @@ async function start() {
   const db = client.db(config.databaseName);
   try {
     await setupDatabase(db);
+    await setupStores(db);
+    await setupListings(db);
   } catch (error) {
     await client.close();
     throw new Error('MongoDB setup failed (' + error.name + '). Check database permissions and indexes.');

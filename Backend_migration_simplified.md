@@ -104,10 +104,10 @@ We will implement one milestone at a time.
   - Listings
 - [x] Add unique indexes for sign-in identities and store handles.
 - [x] Use document IDs to link stores to owners and listings to stores.
-- [ ] Validate references and ownership in the API.
+- [x] Validate store and listing references and ownership in the API.
 - [ ] Configure MongoDB as a replica set in local, staging, and production environments to support transactions.
-- [ ] Implement store deletion and associated listing deletion within a MongoDB transaction when the store-management feature is introduced.
-- [ ] Set up the standalone React application and migrate existing dashboard components and routes as they connect to the Express API.
+- [x] Implement store deletion and associated listing deletion within a MongoDB transaction.
+- [ ] Frontend engineer integrates the production React dashboards with the API. The existing local React shell is a test harness.
 - [x] Verify that the health endpoint works.
 - [x] Verify that startup reports a clear error when configuration is missing or MongoDB is unavailable.
 
@@ -147,9 +147,9 @@ The local foundation uses [Docker Compose and an empty database](backend/README.
 - [x] Use the authenticated account to select the correct frontend dashboard.
 - [ ] Implement SMS sign-in after the Google sign-in flow is working.
 - [ ] Implement identity linking between Google and phone accounts.
-- [ ] Require authentication to browse the marketplace.
-- [ ] Enforce ownership on private records and seller operations.
-- [ ] Ensure entitlements can only be changed through trusted backend operations.
+- [x] Require authentication to browse the marketplace.
+- [x] Enforce ownership on private records and seller operations.
+- [x] Keep entitlements server-controlled.
 
 ### Current verification status
 
@@ -191,27 +191,27 @@ A local Express API running on the `backend` branch, backed by MongoDB, where:
 
 ### Store data and ownership
 
-- [ ] Model stores with a unique handle.
-- [ ] Associate each store with its owner's document ID.
-- [ ] Validate references in the API.
-- [ ] Enforce owner-only store edits.
-- [ ] Implement store creation and deletion through the API.
-- [ ] Delete a store and its associated listings within the same MongoDB transaction.
+- [x] Model stores with a unique handle.
+- [x] Associate each store with its owner's document ID.
+- [x] Validate references in the API.
+- [x] Enforce owner-only store edits.
+- [x] Implement store creation and deletion through the API.
+- [x] Delete a store and its associated listings within the same MongoDB transaction.
 
 ### Store verification
 
-- [ ] Require a verified email address and verified phone number before store creation.
-- [ ] Require fresh verification codes for both channels.
-- [ ] Use Resend and Twilio for code delivery.
-- [ ] Bind each verification challenge to:
+- [x] Require a verified email address and verified phone number before store creation.
+- [x] Require fresh verification codes for both channels.
+- [ ] Connect real email and SMS delivery. Local development verifies both channels with the fixed test code.
+- [x] Bind each verification challenge to:
   - The authenticated user.
   - The intended operation.
   - The exact store details being approved.
-- [ ] Maintain the existing 10-minute challenge expiry.
-- [ ] Limit verification attempts.
-- [ ] Ensure a successful challenge can only be used once.
-- [ ] Consume the challenge and complete the store operation within one database transaction.
-- [ ] Enforce store limits safely under concurrent requests.
+- [x] Maintain the existing 10-minute challenge expiry.
+- [x] Limit verification attempts.
+- [x] Ensure a successful challenge can only be used once.
+- [x] Consume the challenge and complete the store operation within one database transaction.
+- [x] Enforce store limits safely under concurrent requests.
 
 ### Milestone acceptance criteria
 
@@ -228,6 +228,14 @@ A local Express API running on the `backend` branch, backed by MongoDB, where:
 ## 6. Milestone 4 — Staging integration and production readiness
 
 **Objective:** Verify the entire application using clean environments and realistic workloads.
+
+### Local readiness and deployment handoff
+
+- [x] Verify store and listing browsing, search, seller writes, and transaction behavior against a local MongoDB replica set.
+- [x] Verify signed-in access and ownership with separate local accounts.
+- [x] Define provisional read latency and error-rate targets and a staging load profile.
+
+See the [staging and launch checks](backend/STAGING.md) for environment dependencies, smoke tests, and load scenarios. The staging checks below require a deployed API and database. Production frontend deployment is owned by the frontend engineer.
 
 ### Staging environment
 

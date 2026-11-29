@@ -7,6 +7,11 @@ import { ApiError } from './errors.js';
 
 const KGP_DOMAIN = /@(?:[a-z0-9-]+\.)*iitkgp\.ac\.in$/i;
 
+/** Derive seller account type from a verified IIT Kharagpur email. */
+export function accountType(user) {
+  return user.emailVerified && KGP_DOMAIN.test(user.email) ? 'kgpians' : 'nonkgpians';
+}
+
 /**
  * Build the private Me response for the signed-in user. Derive KGPian status
  * from the verified email and calculate store eligibility from the current count.
@@ -15,7 +20,7 @@ export async function accountView(db, user) {
   const storeLimit = user.storeLimit ?? 1;
   const storeCount = await db.collection('stores').countDocuments({ ownerId: user._id });
   const emailVerified = Boolean(user.emailVerified);
-  const kgpian = emailVerified && KGP_DOMAIN.test(user.email);
+  const type = accountType(user);
   const phoneVerified = Boolean(user.phone);
   return {
     id: user._id,
@@ -26,11 +31,11 @@ export async function accountView(db, user) {
     phone: user.phone ?? null,
     phoneVerified,
     address: user.address ?? '',
-    accountType: kgpian ? 'kgpians' : 'nonkgpians',
+    accountType: type,
     entitlements: {
       storeLimit,
       storeCount,
-      canCreateStore: kgpian && phoneVerified && storeCount < storeLimit,
+      canCreateStore: type === 'kgpians' && phoneVerified && storeCount < storeLimit,
     },
   };
 }

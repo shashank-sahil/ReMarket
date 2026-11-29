@@ -63,3 +63,5 @@ TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=tru
 ```
 
 The integration tests cover local OTP, identity conflicts, profile updates, session renewal and logout, and Google redirect and invalid-state handling. A successful Google callback needs a configured OAuth client and a real account.
+
+See [staging and launch checks](STAGING.md) for the marketplace smoke tests, deployment dependencies, and load targets.
