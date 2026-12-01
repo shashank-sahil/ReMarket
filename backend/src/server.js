@@ -9,6 +9,8 @@ import { loadConfig } from './config.js';
 import { setupDatabase } from './database/001-foundation.js';
 import { setupStores } from './database/002-stores.js';
 import { setupListings } from './database/003-listings.js';
+import { setupUploads } from './database/004-uploads.js';
+import { cleanupUploads } from './uploads/uploads.js';
 
 /**
  * Validate configuration, verify MongoDB is reachable, and apply database setup
@@ -34,6 +36,7 @@ async function start() {
     await setupDatabase(db);
     await setupStores(db);
     await setupListings(db);
+    await setupUploads(db);
   } catch (error) {
     await client.close();
     throw new Error('MongoDB setup failed (' + error.name + '). Check database permissions and indexes.');
@@ -51,6 +54,22 @@ async function start() {
 
   console.info(`ReMarket API listening at http://${config.host}:${config.port} (${config.environment}).`);
 
+  // Sweep local previews and released images once at startup and once per minute.
+  let cleanup;
+  let cleanupTimer;
+  if (config.environment === 'local') {
+    /** Run one cleanup pass at a time, including during a slow disk operation. */
+    const sweep = () => {
+      if (cleanup) return;
+      cleanup = cleanupUploads(db).catch((error) => {
+        console.error('Local upload cleanup failed:', error.name);
+      }).finally(() => { cleanup = undefined; });
+    };
+    sweep();
+    cleanupTimer = setInterval(sweep, 60_000);
+    cleanupTimer.unref();
+  }
+
   let stopping = false;
   /**
    * Stop accepting HTTP requests and let active requests finish before closing
@@ -59,11 +78,13 @@ async function start() {
   function stop() {
     if (stopping) return;
     stopping = true;
+    clearInterval(cleanupTimer);
     /**
      * Release the database connection pool after Express has stopped serving requests.
      */
     server.close(async () => {
       try {
+        await cleanup;
         await client.close();
       } catch {
         console.error('Could not close the MongoDB client.');

@@ -4,6 +4,7 @@
 import { Router } from 'express';
 import { ApiError, invalid } from '../auth/errors.js';
 import { sessions } from '../auth/sessions.js';
+import { attachUpload, releaseUploads } from '../uploads/uploads.js';
 import { storeChallenges } from './challenges.js';
 import { categories, findStore, listStores, storeHandle, storeInput, storeView, throwStoreWriteError } from './stores.js';
 
@@ -13,6 +14,7 @@ export function storeRoutes(db, config) {
   const { requireSession } = sessions(db, config);
   const challenges = storeChallenges(db, config);
   const stores = db.collection('stores');
+  const origin = config.localImageOrigin;
   router.use(['/stores', '/me/stores', '/store-actions'], requireSession);
 
   /** Return the categories accepted by store forms and search filters. */
@@ -45,18 +47,18 @@ export function storeRoutes(db, config) {
         [field]: { $regex: term, $options: 'i' },
       }));
     }
-    response.json(await listStores(db, filter, request.query, request.user._id));
+    response.json(await listStores(db, filter, request.query, request.user._id, origin));
   });
 
   /** List the signed-in seller's stores. */
   router.get('/me/stores', async (request, response) => {
-    response.json(await listStores(db, { ownerId: request.user._id }, request.query, request.user._id));
+    response.json(await listStores(db, { ownerId: request.user._id }, request.query, request.user._id, origin));
   });
 
   /** Add the current listing count to a store detail response. */
   async function sendStore(response, store, viewerId) {
     const count = await db.collection('listings').countDocuments({ storeId: store._id });
-    response.json({ data: storeView(store, viewerId, count) });
+    response.json({ data: storeView(store, viewerId, count, origin) });
   }
 
   /** Resolve a shared storefront URL by handle. */
@@ -74,10 +76,19 @@ export function storeRoutes(db, config) {
     const fields = storeInput(request.body, true);
     const store = await findStore(db, { _id: request.params.storeId }, request.user._id);
     try {
-      const updated = await stores.findOneAndUpdate(
-        { _id: store._id, ownerId: request.user._id }, { $set: fields }, { returnDocument: 'after' },
-      );
-      if (!updated) throw new ApiError(404, 'NOT_FOUND', 'Store not found.');
+      const updated = await db.client.withSession((session) => session.withTransaction(async () => {
+        const saved = await stores.findOneAndUpdate(
+          { _id: store._id, ownerId: request.user._id }, { $set: fields }, { session, returnDocument: 'after' },
+        );
+        if (!saved) throw new ApiError(404, 'NOT_FOUND', 'Store not found.');
+        if (fields.bannerUploadId !== undefined) {
+          await attachUpload(db, session, {
+            id: fields.bannerUploadId, ownerId: request.user._id, purpose: 'store_banner', resourceId: store._id,
+          });
+          await releaseUploads(db, session, 'store_banner', [store._id], fields.bannerUploadId ? [fields.bannerUploadId] : []);
+        }
+        return saved;
+      }));
       await sendStore(response, updated, request.user._id);
     } catch (error) {
       throwStoreWriteError(error);

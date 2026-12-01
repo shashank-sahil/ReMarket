@@ -2,26 +2,41 @@
  * Listing validation, response mapping, and marketplace queries.
  */
 import { ApiError, invalid } from '../auth/errors.js';
+import { requireUploadId, uploadUrl } from '../uploads/uploads.js';
 
 const conditions = ['Like new', 'Good', 'Well used'];
 const maxPrice = 9_999_999_999;
+const maxImages = 5;
+
+/** Normalize the ordered gallery input, including the older single-image field. */
+function listingImageIds(input) {
+  const { imageUploadId, imageUploadIds } = input;
+  if (imageUploadIds === undefined) {
+    if (imageUploadId === undefined) return undefined;
+    return imageUploadId === null ? [] : [requireUploadId(imageUploadId, 'imageUploadId')];
+  }
+  if (imageUploadId !== undefined) throw invalid('imageUploadIds', 'Send only one image field.');
+  if (!Array.isArray(imageUploadIds) || imageUploadIds.length > maxImages) {
+    throw invalid('imageUploadIds', 'Choose up to five images.');
+  }
+  const ids = imageUploadIds.map((id, index) => requireUploadId(id, 'imageUploadIds.' + index));
+  if (new Set(ids).size !== ids.length) throw invalid('imageUploadIds', 'Choose each image once.');
+  return ids;
+}
 
 /** Validate listing edits and require the core fields on creation. */
 export function listingInput(input, partial = false) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid('listing', 'Enter listing details.');
   const fields = {};
-  for (const key of ['name', 'pricePaise', 'condition', 'description', 'imageUploadId']) {
+  for (const key of ['name', 'pricePaise', 'condition', 'description']) {
     const value = input[key];
-    if (value === undefined && (partial || key === 'description' || key === 'imageUploadId')) continue;
+    if (value === undefined && (partial || key === 'description')) continue;
     if (key === 'pricePaise') {
       if (!Number.isSafeInteger(value) || value < 0 || value > maxPrice) throw invalid(key, 'Enter an amount in whole paise.');
       fields[key] = value;
     } else if (key === 'condition') {
       if (!conditions.includes(value)) throw invalid(key, 'Choose a valid condition.');
       fields[key] = value;
-    } else if (key === 'imageUploadId') {
-      if (value !== null) throw invalid(key, 'Listing image uploads are not available yet.');
-      fields.imageUrl = null;
     } else {
       const max = key === 'name' ? 80 : 500;
       if (typeof value !== 'string' || value.trim().length > max || (key === 'name' && !value.trim())) {
@@ -30,15 +45,26 @@ export function listingInput(input, partial = false) {
       fields[key] = value.trim();
     }
   }
+  const imageUploadIds = listingImageIds(input);
+  if (imageUploadIds !== undefined) fields.imageUploadIds = imageUploadIds;
   if (partial && !Object.keys(fields).length) throw invalid('listing', 'Provide a field to update.');
   return fields;
 }
 
-/** Return listing data with the store summary used by search cards. */
-export function listingView(listing, store) {
-  const { _id, name, pricePaise, condition, description = '', imageUrl = null, createdAt } = listing;
+/** Return the primary image and gallery in the order supplied by the fixture CSV. */
+export function listingView(listing, store, fixtureOrigin) {
+  const { _id, name, pricePaise, condition, description = '', imageUploadIds, imageUploadId, createdAt } = listing;
+  const ids = imageUploadIds ?? (imageUploadId ? [imageUploadId] : []);
+  const uploaded = imageUploadIds !== undefined || imageUploadId !== undefined;
+  let imageUrls = uploaded ? ids.map((id) => uploadUrl(fixtureOrigin, id)).filter(Boolean)
+    : listing.imageUrl ? [listing.imageUrl] : [];
+  // A saved image choice, including an explicit removal, overrides the seed photos.
+  if (!uploaded && listing.imageUrl === undefined && fixtureOrigin && Array.isArray(listing.fixtureImages)) {
+    imageUrls = listing.fixtureImages.map((name) => fixtureOrigin + '/api/v1/fixture-images/' + encodeURIComponent(name));
+  }
   return {
-    id: _id, name, pricePaise, condition, description, imageUrl, createdAt, storeId: store._id,
+    id: _id, name, pricePaise, condition, description, imageUrl: imageUrls[0] ?? null,
+    imageUrls, imageUploadIds: ids, createdAt, storeId: store._id,
     store: { id: store._id, handle: store.handle, name: store.name, category: store.category },
   };
 }
@@ -76,7 +102,7 @@ function listingCursor(raw, sort, priceSorted, keys) {
 }
 
 /** Query the newest or price-ordered catalog with store-aware search filters. */
-export async function listListings(db, query, categories, storeId) {
+export async function listListings(db, query, categories, fixtureOrigin, storeId) {
   const limit = query.limit === undefined ? 20 : Number(query.limit);
   if (typeof query.limit === 'object' || !Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw invalid('limit', 'Choose a limit between 1 and 100.');
@@ -121,7 +147,7 @@ export async function listListings(db, query, categories, storeId) {
   if (more) rows.pop();
   const last = rows.at(-1);
   return {
-    data: rows.map((row) => listingView(row, row.store)),
+    data: rows.map((row) => listingView(row, row.store, fixtureOrigin)),
     page: { nextCursor: more ? Buffer.from(JSON.stringify([sort, last[field], last._id])).toString('base64url') : null },
   };
 }

@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { accountType } from '../auth/accounts.js';
 import { ApiError, invalid } from '../auth/errors.js';
 import { findStore, storeInput, storeView, throwStoreWriteError } from './stores.js';
+import { attachUpload, releaseUploads } from '../uploads/uploads.js';
 
 const cooldown = 60_000;
 const lifetime = 600_000;
@@ -125,12 +126,22 @@ export function storeChallenges(db, config) {
         if (intent.action === 'create') {
           await checkQuota(db, user, session);
           const store = { _id: randomUUID(), ownerId: accountId, createdAt: new Date(), ...intent.store };
+          await attachUpload(db, session, { id: store.bannerUploadId, ownerId: accountId, purpose: 'store_banner', resourceId: store._id });
           await db.collection('stores').insertOne(store, { session });
-          return storeView(store, accountId);
+          return storeView(store, accountId, 0, config.localImageOrigin);
         }
         await findStore(db, { _id: intent.storeId }, accountId, session);
         await db.collection('stores').deleteOne({ _id: intent.storeId, ownerId: accountId }, { session });
-        await db.collection('listings').deleteMany({ storeId: intent.storeId }, { session });
+        const listings = db.collection('listings');
+        const images = await listings.find({
+          storeId: intent.storeId,
+          $or: [{ imageUploadId: { $type: 'string' } }, { 'imageUploadIds.0': { $exists: true } }],
+        }, {
+          session, projection: { _id: 1 },
+        }).toArray();
+        await releaseUploads(db, session, 'store_banner', [intent.storeId]);
+        await releaseUploads(db, session, 'listing_image', images.map(({ _id }) => _id));
+        await listings.deleteMany({ storeId: intent.storeId }, { session });
         return null;
       }, { readPreference: 'primary', writeConcern: { w: 'majority' } }));
     } catch (error) {

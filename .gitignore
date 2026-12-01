@@ -27,3 +27,6 @@ supabase/.branches/
 .netlify/
 .DS_Store
 Thumbs.db
+
+# Local uploaded images
+/backend/.local-uploads/

@@ -65,3 +65,20 @@ TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=tru
 The integration tests cover local OTP, identity conflicts, profile updates, session renewal and logout, and Google redirect and invalid-state handling. A successful Google callback needs a configured OAuth client and a real account.
 
 See [staging and launch checks](STAGING.md) for the marketplace smoke tests, deployment dependencies, and load targets.
+
+## Local image uploads
+
+Authenticated sellers can send a JPEG, PNG, or WebP file up to 5 MiB using
+`POST /api/v1/uploads` with multipart fields `file` and `purpose`. Use
+`store_banner` for store banners or `listing_image` for listing photos.
+Preview the returned URL. Send up to five listing photo IDs in display order
+using `imageUploadIds`, or send one store banner ID using `bannerUploadId`.
+Send an empty gallery array or a null banner ID to remove images. See the
+[upload contract](../API_V1.md#image-uploads) for routes and response codes.
+
+Express stores local image bytes in the ignored `backend/.local-uploads/`
+directory. MongoDB records ownership and attachments. Unattached previews
+expire after 24 hours. Replaced and removed images become unavailable
+immediately and their files are swept by the local API. Keep the directory
+alongside the local MongoDB volume if you want to preserve attachments across
+restarts. Deployed environments still need an object storage adapter.

@@ -127,7 +127,7 @@ type StoreChallenge = OtpChallenge & {
 };
 ```
 
-In isolated local development, the store challenge endpoints use code 0000 for both channels. Deployed verification returns 503 PROVIDER_UNAVAILABLE until real delivery providers are connected. Store and listing changes currently support image-free workflows while uploads are pending.
+In isolated local development, the store challenge endpoints use code 0000 for both channels. Deployed verification returns 503 PROVIDER_UNAVAILABLE until real delivery providers are connected. Local development supports new uploads and seeded listing photos.
 
 Submit a `StoreIntent` as the challenge request body. Creating a store requires a KGPian account and available capacity. Creating or deleting requires a verified email and phone. Deletion also requires ownership and deletes the store's listings. Use `listingCount` in the confirmation dialog before requesting codes.
 
@@ -149,17 +149,22 @@ type ListingInput = {
   pricePaise: number; // integer, 0–9_999_999_999
   condition: Condition;
   description?: string; // up to 500 characters
-  imageUploadId?: string | null;
+  imageUploadIds?: string[]; // up to five unique upload IDs in display order
+  imageUploadId?: string | null; // legacy single-photo input
 };
 
-type Listing = Omit<Required<ListingInput>, "imageUploadId"> & {
+type Listing = Omit<Required<ListingInput>, "imageUploadId" | "imageUploadIds"> & {
   id: string;
   storeId: string;
   store: { id: string; handle: string; name: string; category: string };
   imageUrl: string | null;
+  imageUrls: string[]; // gallery in display order
+  imageUploadIds: string[]; // saved upload IDs in the same order
   createdAt: string;
 };
 ```
+
+Use `imageUrl` for the cover and `imageUrls` for the gallery. Local fixtures return URLs under `/api/v1/fixture-images/`.
 
 Prices are in INR. Send integer paise, for example `49950` for ₹499.50. Convert the input decimal string to paise and divide by 100 for display. A zero-priced listing is allowed.
 
@@ -167,10 +172,10 @@ Prices are in INR. Send integer paise, for example `49950` for ₹499.50. Conver
 
 | Method and route | Request and response |
 |---|---|
-| `POST /uploads` | Seller session. Send `multipart/form-data` with `file` and `purpose` (`store_banner` or `listing_image`). `201` with `{ "id": "<upload-id>", "url": "<https-url>", "expiresAt": "<UTC timestamp>" }`. |
+| `POST /uploads` | Seller session. Send `multipart/form-data` with `file` and `purpose` (`store_banner` or `listing_image`). `201` with `{ "id": "<upload-id>", "url": "<image-url>", "expiresAt": "<UTC timestamp>" }`. |
 | `DELETE /uploads/{uploadId}` | Upload owner. Discard an unattached upload. `204`. An attached upload returns `409 UPLOAD_IN_USE`. |
 
-Accept JPEG, PNG, and WebP up to 5 MiB (5,242,880 bytes). Use the returned URL for preview and the ID for saving. Attach only uploads belonging to the signed-in seller and matching the intended purpose. Unattached uploads expire at `expiresAt`. Attached images remain readable by URL. To clear a saved image, PATCH its upload field to `null`. Let the browser set the multipart content type and boundary.
+Local uploads are served by Express. Deployed uploads return `503 PROVIDER_UNAVAILABLE` until object storage is connected. Accept JPEG, PNG, and WebP up to 5 MiB (5,242,880 bytes). Use the returned URL for preview and the ID for saving. Attach only uploads belonging to the signed-in seller and matching the intended purpose. Unattached previews expire after 24 hours. Upload one file per request, then send up to five unique listing photo IDs in `imageUploadIds`. The first photo is the cover. On PATCH, send the full ordered list of retained and new IDs, send `[]` to clear the gallery, or omit the field to leave it untouched. For seeded galleries, `imageUrls` contains the fixture photos and `imageUploadIds` is empty. Sending a gallery replaces the fixture photos. The legacy `imageUploadId` field still accepts a single ID or `null`. Send only one of the two fields. A store accepts one banner ID in `bannerUploadId`, with `null` to remove it. Attached images remain readable by URL. Let the browser set the multipart content type and boundary.
 
 ## Error responses
 

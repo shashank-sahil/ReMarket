@@ -13,10 +13,10 @@ The integration suite creates and removes a temporary database. It exercises ses
 
 ## Deploy and smoke-test staging
 
-1. Provision an empty staging MongoDB database on a replica set. Give the API user access to this database and its indexes. Provision a separate object storage bucket once uploads are integrated.
+1. Provision an empty staging MongoDB database on a replica set. Give the API user access to this database and its indexes. Provision a separate object storage bucket for the deployed upload adapter.
 2. Deploy Express with APP_ENV=staging and dedicated credentials. Set the HTTPS frontend and API origins. Register the staging OAuth callback in Google. Keep the fixed OTP option disabled.
 3. Confirm the API starts and returns 200 from GET /api/v1/health. After real verification providers are integrated, create two staging accounts, including a verified KGPian seller. Test repeat sign-in, Google linking, phone changes, address updates, dashboard routing with the frontend engineer, and logout.
-4. Confirm signed-out browsing is denied. Browse and search from both accounts, including shared store links and multiple pages. Test optional media once uploads are integrated.
+4. Confirm signed-out browsing is denied. Browse and search from both accounts, including shared store links and multiple pages. Test optional media once the deployed object storage adapter is connected.
 5. Start and confirm store creation using both verification channels. Repeat with an invalid code, an expired challenge, a reused challenge, and requests at the store limit. Verify the other account cannot modify the store or its listings. Add, edit, and delete listings, then delete the store and confirm its remaining listings disappear.
 6. Enable backups on staging and restore one into a separate staging database. Run the smoke checks against the restored environment before accepting the backup procedure.
 
@@ -41,5 +41,5 @@ Provision separate production MongoDB and storage, configure credentials and OAu
 
 - Live Google sign-in needs the project OAuth credentials and registered callbacks.
 - Deployed phone and store-action verification need real delivery providers. The current fixed codes are local only.
-- Object storage and the upload endpoints need implementation and a bucket. Store and listing workflows can be tested without images.
+- The upload endpoints work locally with files on disk. Deployed environments still need an object storage adapter and bucket.
 - Staging and production hosting, replica sets, backups, monitoring, and peak-load results are pending.

@@ -135,7 +135,7 @@ The local foundation uses [Docker Compose and an empty database](backend/README.
 ### Tasks
 
 - [x] Select an established authentication library supporting the required authentication and session workflows.
-- [ ] Implement Google sign-in.
+- [x] Implement Google sign-in.
 - [ ] Implement SMS OTP sign-in.
 - [x] Implement session expiry and renewal.
 - [x] Implement sign-out.
@@ -153,7 +153,7 @@ The local foundation uses [Docker Compose and an empty database](backend/README.
 
 ### Current verification status
 
-The Google OAuth routes use Google's auth library. Redirect and callback state handling can be tested locally. Completing live Google sign-in and linking requires this project's OAuth credentials. Phone sign-in and phone changes use the local-only fixed code; deployed SMS delivery is pending provider selection. See [local testing instructions](backend/README.md#sign-in-and-account-settings).
+The Google OAuth routes use Google's auth library. Local integration tests cover the redirect and invalid callback state. Live Google sign-in was confirmed in the browser. A live account-linking check remains pending. Phone sign-in and phone changes use the local-only fixed code; deployed SMS delivery is pending provider selection. See [local testing instructions](backend/README.md#sign-in-and-account-settings).
 
 ### Profile and verification support
 
@@ -233,6 +233,7 @@ A local Express API running on the `backend` branch, backed by MongoDB, where:
 
 - [x] Verify store and listing browsing, search, seller writes, and transaction behavior against a local MongoDB replica set.
 - [x] Verify signed-in access and ownership with separate local accounts.
+- [x] Verify local upload previews, store banner and listing photo attachment, replacement, and removal.
 - [x] Define provisional read latency and error-rate targets and a staging load profile.
 
 See the [staging and launch checks](backend/STAGING.md) for environment dependencies, smoke tests, and load scenarios. The staging checks below require a deployed API and database. Production frontend deployment is owned by the frontend engineer.

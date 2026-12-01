@@ -39,13 +39,15 @@ export function loadConfig(env = process.env) {
 
   const googleClientId = env.GOOGLE_CLIENT_ID?.trim();
   const googleClientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  const apiOrigin = environment === 'local' || googleClientId || googleClientSecret
+    ? readOrigin(env.API_ORIGIN, 'API_ORIGIN', environment, 'http://localhost:' + port)
+    : null;
   let google = null;
   if (googleClientId || googleClientSecret) {
     if (!googleClientId || !googleClientSecret) {
       throw new Error('Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.');
     }
-    const origin = readOrigin(env.API_ORIGIN, 'API_ORIGIN', environment, 'http://localhost:' + port);
-    google = { clientId: googleClientId, clientSecret: googleClientSecret, callbackUrl: origin + '/api/v1/auth/google/callback' };
+    google = { clientId: googleClientId, clientSecret: googleClientSecret, callbackUrl: apiOrigin + '/api/v1/auth/google/callback' };
   }
 
   return {
@@ -55,6 +57,7 @@ export function loadConfig(env = process.env) {
     port,
     host,
     frontendOrigin,
+    localImageOrigin: environment === 'local' ? apiOrigin : null,
     localOtp,
     google,
   };

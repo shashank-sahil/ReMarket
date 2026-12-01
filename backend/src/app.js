@@ -3,12 +3,14 @@
  * and the shared JSON response format for errors across API v1.
  */
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { ApiError } from './auth/errors.js';
 import { accountRoutes } from './auth/routes.js';
 import { listingRoutes } from './listings/routes.js';
 import { storeRoutes } from './stores/routes.js';
+import { uploadRoutes } from './uploads/routes.js';
 
 /**
  * Assemble the HTTP application using the existing database and validated config.
@@ -50,7 +52,16 @@ export function createApp(db, config) {
     response.json({ data: { status: 'ok' } });
   });
 
-  app.use('/api/v1', express.json({ limit: '16kb' }), cookieParser(), listingRoutes(db, config), storeRoutes(db, config), accountRoutes(db, config));
+  // Mount only the image directory so the seller and product CSVs stay private.
+  if (config.environment === 'local') {
+    const fixtureImages = fileURLToPath(new URL('../assets/images/', import.meta.url));
+    app.use('/api/v1/fixture-images', express.static(fixtureImages, {
+      dotfiles: 'deny', index: false, redirect: false,
+    }));
+  }
+
+  app.use('/api/v1', express.json({ limit: '16kb' }), cookieParser(),
+    uploadRoutes(db, config), listingRoutes(db, config), storeRoutes(db, config), accountRoutes(db, config));
   /**
    * Send unmatched routes through the same error formatter as feature routes.
    */

@@ -2,6 +2,7 @@
  * Store input validation and persistence shared by seller operations and browsing.
  */
 import { ApiError, invalid } from '../auth/errors.js';
+import { requireUploadId, uploadUrl } from '../uploads/uploads.js';
 
 export const categories = ['Campus essentials', 'Tech & gadgets', 'Books & notes', 'Cycles', 'Room essentials', 'Other'];
 const lengths = { name: 60, hall: 80, tagline: 100, description: 500, pickupNote: 160 };
@@ -20,6 +21,7 @@ export function storeInput(input, partial = false, prefix = '') {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw invalid(prefix ? prefix.slice(0, -1) : 'store', 'Enter store details.');
   }
+  if (input.bannerUploadIds !== undefined) throw invalid(prefix + 'bannerUploadId', 'Choose one store banner.');
   const values = {};
   for (const key of [...required, 'tagline', 'description', 'pickupNote', 'bannerUploadId']) {
     const value = input[key];
@@ -30,8 +32,7 @@ export function storeInput(input, partial = false, prefix = '') {
       if (!categories.includes(value)) throw invalid(field, 'Choose a store category.');
       values.category = value;
     } else if (key === 'bannerUploadId') {
-      if (value !== null) throw invalid(field, 'Banner uploads are not available yet.');
-      values.bannerUrl = null;
+      values.bannerUploadId = value === null ? null : requireUploadId(value, field);
     } else {
       if (typeof value !== 'string' || value.trim().length > lengths[key]
           || (required.includes(key) && !value.trim())) {
@@ -45,9 +46,10 @@ export function storeInput(input, partial = false, prefix = '') {
 }
 
 /** Build the public store shape and expose ownership as a viewer-specific boolean. */
-export function storeView(store, viewerId, listingCount = 0) {
+export function storeView(store, viewerId, listingCount = 0, origin) {
   const { _id, ownerId, name, handle, category, hall, tagline = '', description = '',
-    pickupNote = '', bannerUrl = null, createdAt } = store;
+    pickupNote = '', bannerUploadId, createdAt } = store;
+  const bannerUrl = bannerUploadId === undefined ? store.bannerUrl ?? null : uploadUrl(origin, bannerUploadId);
   return {
     id: _id, name, handle, category, hall, tagline, description, pickupNote, bannerUrl,
     createdAt, listingCount, isOwner: ownerId === viewerId,
@@ -71,7 +73,7 @@ export function throwStoreWriteError(error) {
 }
 
 /** Parse and apply a stable newest-first cursor to a bounded store query. */
-export async function listStores(db, filter, query, viewerId) {
+export async function listStores(db, filter, query, viewerId, origin) {
   const limit = query.limit === undefined ? 20 : Number(query.limit);
   if (typeof query.limit === 'object' || !Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw invalid('limit', 'Choose a limit between 1 and 100.');
@@ -97,7 +99,7 @@ export async function listStores(db, filter, query, viewerId) {
     { $group: { _id: '$storeId', count: { $sum: 1 } } },
   ]).toArray() : [];
   const byStore = new Map(counts.map(({ _id, count }) => [_id, count]));
-  const data = stores.map((store) => storeView(store, viewerId, byStore.get(store._id)));
+  const data = stores.map((store) => storeView(store, viewerId, byStore.get(store._id), origin));
   const last = stores.at(-1);
   const nextCursor = hasNext ? Buffer.from(JSON.stringify([last.createdAt, last._id])).toString('base64url') : null;
   return { data, page: { nextCursor } };
